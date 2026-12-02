@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { getCMSData } from "../lib/cms-store";
+import { getCMSData, getFeaturedEssay } from "../lib/cms-store";
 import { Essay } from "../lib/essays";
 import { SEOHead } from "../components/SEOHead";
 import { SITE_CONFIG } from "../lib/site-config";
@@ -27,15 +27,14 @@ const roles = [
 
 export function HomePage() {
   const [featuredEssay, setFeaturedEssay] = useState<Essay | null>(() => {
-    const list = getCMSData().essays;
-    return list && list.length > 0 ? list[0] : null;
+    return getFeaturedEssay(getCMSData().essays);
   });
 
   useEffect(() => {
     const handleUpdate = () => {
-      const list = getCMSData().essays;
-      if (list && list.length > 0) {
-        setFeaturedEssay(list[0]);
+      const nextFeatured = getFeaturedEssay(getCMSData().essays);
+      if (nextFeatured) {
+        setFeaturedEssay(nextFeatured);
       }
     };
     window.addEventListener("osita_cms_updated", handleUpdate);

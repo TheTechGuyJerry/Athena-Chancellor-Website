@@ -17,6 +17,7 @@ export type Essay = {
   authorTitle?: string;
   institution?: string;
   location?: string;
+  featured?: boolean;
 };
 
 export const essays: Essay[] = [

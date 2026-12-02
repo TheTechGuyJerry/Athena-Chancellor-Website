@@ -15,7 +15,8 @@ import {
   getDoc,
   setDoc,
   deleteDoc,
-  onSnapshot
+  onSnapshot,
+  writeBatch
 } from "firebase/firestore";
 
 export type AttachmentMetadata = {
@@ -505,6 +506,43 @@ export function getCMSData(): CMSData {
 
 // 5. Backend Persistence Operations (Async + Strict Error Handling)
 
+export function getFeaturedEssay(essaysList?: Essay[]): Essay | null {
+  const list = essaysList ?? inMemoryData.essays;
+  if (!list || list.length === 0) return null;
+  return list.find((e) => e.featured === true) || list[0];
+}
+
+export async function setFeaturedEssay(slug: string): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    let targetFound = false;
+
+    for (const essay of inMemoryData.essays) {
+      if (essay.slug === slug) {
+        targetFound = true;
+        batch.set(doc(db, "essays", essay.slug), { featured: true }, { merge: true });
+      } else if (essay.featured) {
+        batch.set(doc(db, "essays", essay.slug), { featured: false }, { merge: true });
+      }
+    }
+
+    if (!targetFound) {
+      batch.set(doc(db, "essays", slug), { featured: true }, { merge: true });
+    }
+
+    await batch.commit();
+
+    inMemoryData.essays = inMemoryData.essays.map((e) => ({
+      ...e,
+      featured: e.slug === slug
+    }));
+    notifyCMSListeners();
+  } catch (err) {
+    console.error("Backend update failure for featured essay:", err);
+    throw new Error(`Failed to set featured essay: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 export async function saveEssay(essay: Essay): Promise<void> {
   if (!essay.slug) {
     essay.slug = slugify(essay.title) || `essay-${Date.now()}`;
@@ -515,7 +553,21 @@ export async function saveEssay(essay: Essay): Promise<void> {
   const cleanDoc = sanitizeEssay(JSON.parse(JSON.stringify(essay)));
   try {
     // Write to Firestore server FIRST
-    await setDoc(doc(db, "essays", essay.slug), cleanDoc);
+    if (cleanDoc.featured) {
+      const batch = writeBatch(db);
+      for (const existing of inMemoryData.essays) {
+        if (existing.slug !== essay.slug && existing.featured) {
+          batch.set(doc(db, "essays", existing.slug), { featured: false }, { merge: true });
+        }
+      }
+      batch.set(doc(db, "essays", essay.slug), cleanDoc);
+      await batch.commit();
+      inMemoryData.essays = inMemoryData.essays.map((e) =>
+        e.slug === essay.slug ? e : { ...e, featured: false }
+      );
+    } else {
+      await setDoc(doc(db, "essays", essay.slug), cleanDoc);
+    }
     
     const idx = inMemoryData.essays.findIndex(e => e.slug === essay.slug);
     if (idx >= 0) {

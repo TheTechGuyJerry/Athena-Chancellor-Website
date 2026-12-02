@@ -1,4 +1,4 @@
-import { getCMSData, saveEssay, deleteEssay, saveInsight, deleteInsight, updateInquiryStatus, deleteInquiry, updateCMSSettings, NewsletterItem, saveNewsletter, deleteNewsletter, DispatchPost, PressInquiryItem, SubscriberItem, CMSSettings, importOsitaInsightsToStore, deleteAllOsitaInsights, PressReleaseItem, savePressRelease, deletePressRelease, deleteAllPressReleases, AdminUser, AdminUserRole, saveAdminUser, deleteAdminUser } from "../lib/cms-store";
+import { getCMSData, saveEssay, deleteEssay, setFeaturedEssay, saveInsight, deleteInsight, updateInquiryStatus, deleteInquiry, updateCMSSettings, NewsletterItem, saveNewsletter, deleteNewsletter, DispatchPost, PressInquiryItem, SubscriberItem, CMSSettings, importOsitaInsightsToStore, deleteAllOsitaInsights, PressReleaseItem, savePressRelease, deletePressRelease, deleteAllPressReleases, AdminUser, AdminUserRole, saveAdminUser, deleteAdminUser } from "../lib/cms-store";
 import { fetchOsitaInsightsFromClearPath, detectDuplicates, OsitaInsightImportItem } from "../lib/osita-importer";
 import { useState, useEffect, FormEvent } from "react";
 import { CMSContentEditor } from "../components/CMSContentEditor";
@@ -51,6 +51,8 @@ export function AdminPage() {
   // Initial store data
   const initialData = getCMSData() || {};
   const [essays, setEssays] = useState<Essay[]>(initialData.essays || []);
+  const [featuringSlug, setFeaturingSlug] = useState<string | null>(null);
+  const [featureError, setFeatureError] = useState<string | null>(null);
   const [insights, setInsights] = useState<DispatchPost[]>(initialData.insights || initialData.dispatches || []);
   const [pressReleases, setPressReleases] = useState<PressReleaseItem[]>(initialData.pressReleases || []);
   const [inquiries, setInquiries] = useState<PressInquiryItem[]>(initialData.inquiries || []);
@@ -490,6 +492,7 @@ export function AdminPage() {
       authorTitle: editingEssay.authorTitle || "",
       institution: editingEssay.institution || "",
       location: editingEssay.location || "",
+      featured: Boolean(editingEssay.featured),
     };
 
     try {
@@ -502,6 +505,20 @@ export function AdminPage() {
       setEssaySaveError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsSavingEssay(false);
+    }
+  };
+
+  const handleSetFeaturedEssay = async (slug: string) => {
+    setFeaturingSlug(slug);
+    setFeatureError(null);
+    try {
+      await setFeaturedEssay(slug);
+      setEssays(getCMSData().essays);
+    } catch (err) {
+      console.error("Failed to set featured essay:", err);
+      setFeatureError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFeaturingSlug(null);
     }
   };
 
@@ -1119,87 +1136,128 @@ export function AdminPage() {
               </button>
             </div>
 
+            {featureError && (
+              <div style={{ marginBottom: "16px", padding: "12px 16px", background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", borderRadius: "6px", fontSize: "13px" }}>
+                Failed to update featured essay: {featureError}
+              </div>
+            )}
+
             <div style={{ display: "grid", gap: "16px" }}>
-              {essays.map((essay) => (
-                <div
-                  key={essay.slug}
-                  style={{
-                    background: "#fff",
-                    border: "1px solid var(--line)",
-                    borderRadius: "8px",
-                    padding: "24px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                    gap: "20px",
-                  }}
-                >
-                  <div style={{ flex: 1 }}>
-                    <div style={{ display: "flex", gap: "12px", alignItems: "center", marginBottom: "8px", fontSize: "12px" }}>
-                      <span style={{ color: "var(--gold)", fontWeight: "bold" }}>{essay.category}</span>
-                      <span style={{ color: "var(--muted)" }}>{formatEssayDate(essay.month, essay.year)}</span>
-                      {essay.imageUrl ? (
-                        <span style={{ background: "#dcfce7", color: "#166534", padding: "2px 8px", borderRadius: "4px", fontWeight: "bold", fontSize: "11px" }}>
-                          🖼️ Cover Image Attached
-                        </span>
-                      ) : (
-                        <span style={{ background: "#f1f5f9", color: "#64748b", padding: "2px 8px", borderRadius: "4px", fontSize: "11px" }}>
-                          No Cover Image
-                        </span>
+              {(() => {
+                const explicitlyFeatured = essays.find((e) => e.featured);
+                const activeFeaturedSlug = explicitlyFeatured?.slug || essays[0]?.slug;
+                return essays.map((essay) => {
+                  const isExplicitlyFeatured = Boolean(essay.featured);
+                  const isActiveFeatured = essay.slug === activeFeaturedSlug;
+                  return (
+                    <div
+                      key={essay.slug}
+                      style={{
+                        background: isActiveFeatured ? "#fffdf7" : "#fff",
+                        border: isActiveFeatured ? "1.5px solid var(--gold)" : "1px solid var(--line)",
+                        borderRadius: "8px",
+                        padding: "24px",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "flex-start",
+                        gap: "20px",
+                      }}
+                    >
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", marginBottom: "8px", fontSize: "12px" }}>
+                          <span style={{ color: "var(--gold)", fontWeight: "bold" }}>{essay.category}</span>
+                          <span style={{ color: "var(--muted)" }}>{formatEssayDate(essay.month, essay.year)}</span>
+                          {isActiveFeatured && (
+                            <span style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #f59e0b", padding: "2px 8px", borderRadius: "4px", fontWeight: "bold", fontSize: "11px" }}>
+                              ★ {isExplicitlyFeatured ? "Featured on Homepage" : "Featured (Default)"}
+                            </span>
+                          )}
+                          {essay.imageUrl ? (
+                            <span style={{ background: "#dcfce7", color: "#166534", padding: "2px 8px", borderRadius: "4px", fontWeight: "bold", fontSize: "11px" }}>
+                              🖼️ Cover Image Attached
+                            </span>
+                          ) : (
+                            <span style={{ background: "#f1f5f9", color: "#64748b", padding: "2px 8px", borderRadius: "4px", fontSize: "11px" }}>
+                              No Cover Image
+                            </span>
+                          )}
+                        </div>
+                        <h3 style={{ fontFamily: "Georgia, serif", fontSize: "20px", margin: "0 0 8px 0" }}>{essay.title}</h3>
+                        <p style={{ color: "var(--muted)", fontSize: "14px", margin: "0 0 12px 0", lineHeight: "1.5" }}>{essay.summary}</p>
+                        <div style={{ fontSize: "12px", color: "#777", display: "flex", gap: "16px" }}>
+                          <span>👁 {essay.views || 0} views</span>
+                          <span>📥 {essay.downloads || 0} downloads</span>
+                        </div>
+                      </div>
+
+                      {essay.imageUrl && (
+                        <div style={{ width: "80px", height: "80px", borderRadius: "6px", overflow: "hidden", border: "1px solid var(--line)", flexShrink: 0 }}>
+                          <img src={essay.imageUrl} alt={essay.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                        </div>
                       )}
-                    </div>
-                    <h3 style={{ fontFamily: "Georgia, serif", fontSize: "20px", margin: "0 0 8px 0" }}>{essay.title}</h3>
-                    <p style={{ color: "var(--muted)", fontSize: "14px", margin: "0 0 12px 0", lineHeight: "1.5" }}>{essay.summary}</p>
-                    <div style={{ fontSize: "12px", color: "#777", display: "flex", gap: "16px" }}>
-                      <span>👁 {essay.views || 0} views</span>
-                      <span>📥 {essay.downloads || 0} downloads</span>
-                    </div>
-                  </div>
 
-                  {essay.imageUrl && (
-                    <div style={{ width: "80px", height: "80px", borderRadius: "6px", overflow: "hidden", border: "1px solid var(--line)", flexShrink: 0 }}>
-                      <img src={essay.imageUrl} alt={essay.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                        <button
+                          type="button"
+                          disabled={isExplicitlyFeatured || featuringSlug !== null}
+                          onClick={() => handleSetFeaturedEssay(essay.slug)}
+                          style={{
+                            padding: "8px 14px",
+                            border: isExplicitlyFeatured ? "1px solid var(--gold)" : "1px solid #d4af37",
+                            background: isExplicitlyFeatured ? "var(--gold)" : "#fffbeb",
+                            color: isExplicitlyFeatured ? "#fff" : "#92400e",
+                            borderRadius: "4px",
+                            cursor: isExplicitlyFeatured || featuringSlug !== null ? "default" : "pointer",
+                            fontSize: "12px",
+                            fontWeight: "bold",
+                            opacity: featuringSlug !== null && featuringSlug !== essay.slug ? 0.6 : 1,
+                          }}
+                        >
+                          {featuringSlug === essay.slug
+                            ? "Saving..."
+                            : isExplicitlyFeatured
+                            ? "★ Featured"
+                            : "☆ Set as Featured"}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setEditingEssay({ ...essay, _originalSlug: essay.slug });
+                            setEssayContentText(essay.content.join("\n\n"));
+                            setEssayEditorMode(essay.isHtmlUpload ? "html" : "text");
+                            setEssayPdfUrl(essay.pdfUrl || "#");
+                            setEssayPdfFileName(essay.pdfFileName || "");
+                            setIsEssayModalOpen(true);
+                          }}
+                          style={{
+                            padding: "8px 14px",
+                            border: "1px solid var(--line)",
+                            background: "#fff",
+                            borderRadius: "4px",
+                            cursor: "pointer",
+                            fontSize: "12px",
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteEssay(essay.slug, essay.title)}
+                          style={{
+                            padding: "8px 14px",
+                            border: "1px solid #fecaca",
+                            background: "#fef2f2",
+                            color: "#991b1b",
+                            borderRadius: "4px",
+                            cursor: "pointer",
+                            fontSize: "12px",
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
-                  )}
-
-                  <div style={{ display: "flex", gap: "10px" }}>
-                    <button
-                      onClick={() => {
-                        setEditingEssay({ ...essay, _originalSlug: essay.slug });
-                        setEssayContentText(essay.content.join("\n\n"));
-                        setEssayEditorMode(essay.isHtmlUpload ? "html" : "text");
-                        setEssayPdfUrl(essay.pdfUrl || "#");
-                        setEssayPdfFileName(essay.pdfFileName || "");
-                        setIsEssayModalOpen(true);
-                      }}
-                      style={{
-                        padding: "8px 14px",
-                        border: "1px solid var(--line)",
-                        background: "#fff",
-                        borderRadius: "4px",
-                        cursor: "pointer",
-                        fontSize: "12px",
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDeleteEssay(essay.slug, essay.title)}
-                      style={{
-                        padding: "8px 14px",
-                        border: "1px solid #fecaca",
-                        background: "#fef2f2",
-                        color: "#991b1b",
-                        borderRadius: "4px",
-                        cursor: "pointer",
-                        fontSize: "12px",
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
+                  );
+                });
+              })()}
             </div>
           </div>
         )}
@@ -2111,6 +2169,21 @@ export function AdminPage() {
                   onChange={(e) => setEditingEssay({ ...editingEssay, summary: e.target.value })}
                   style={{ width: "100%", padding: "10px", border: "1px solid var(--line)", borderRadius: "4px" }}
                 />
+              </div>
+
+              <div style={{ marginBottom: "16px", padding: "12px 14px", background: "#fffbeb", border: "1px solid #f59e0b", borderRadius: "6px" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer", fontSize: "13px", fontWeight: "600", color: "#92400e" }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingEssay?.featured)}
+                    onChange={(e) => setEditingEssay({ ...editingEssay, featured: e.target.checked })}
+                    style={{ width: "16px", height: "16px", accentColor: "var(--gold)" }}
+                  />
+                  ★ Feature this essay on the homepage
+                </label>
+                <p style={{ margin: "4px 0 0 26px", fontSize: "11px", color: "#78350f" }}>
+                  Displays this essay in the Featured Essay spotlight on the main homepage (replaces any previously featured essay).
+                </p>
               </div>
 
               {/* First Page / Cover Graphic Accommodation Section */}

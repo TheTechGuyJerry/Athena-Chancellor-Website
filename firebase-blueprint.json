@@ -10,7 +10,8 @@
         "summary": { "type": "string", "description": "Executive summary" },
         "category": { "type": "string", "description": "Topic or category tag" },
         "readingTime": { "type": "string", "description": "Estimated reading duration" },
-        "content": { "type": "array", "description": "Paragraphs of content" }
+        "content": { "type": "array", "description": "Paragraphs of content" },
+        "featured": { "type": "boolean", "description": "Whether this essay is featured on the homepage" }
       }
     },
     "dispatches": {
